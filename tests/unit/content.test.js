@@ -34,6 +34,8 @@ for(let n = 1; n <= 12; n++) test('chapter ' + n + ' is complete', () => {
     unique(q.options, q.id + ' has the same option twice');
     unique(q.answer, q.id + ' answers');
     assert.ok(q.answer.every(i => Number.isInteger(i) && i >= 0 && i < 4), q.id);
+    // The app shows options without numbers, so an explanation has to name them in words.
+    assert.doesNotMatch(q.explanation, /\boptions? \d|\(\d\)/i, q.id + ' numbers its options');
     assert.ok(q.type === 'single' ? q.answer.length === 1 : q.answer.length >= 2, q.id + ' answer count');
   });
 });
