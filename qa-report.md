@@ -4,6 +4,8 @@
 
 **Result:** 114 tests, 109 pass and 5 fail. All 57 unit tests pass. Of the 57 browser tests, 52 pass. The 5 failures are real bugs in the capstone interview. The same faulty code is in the version on main, so the restyle did not cause them. The tests are in `tests/`, and the README says how to run them.
 
+**After the fixes, same day:** all 5 bugs below are fixed, and tests for the fixes were added. The full run is now 120 tests, 120 pass: 59 unit and 61 browser.
+
 **What works**
 
 - A chapter is done only when one attempt scores 100%. That lights its fourth window and opens the next chapter, also after a reload. A worse retake takes nothing away.
@@ -14,7 +16,7 @@
 - Night falls on the home page only. With reduced motion, nothing flies and it stays day.
 - Every screen fits at 1280, 390 and 360 pixels wide, its text has a contrast of at least 4.5 to 1, and it logs no errors.
 
-**Bugs found**
+**Bugs found, all fixed since**
 
 1. **High: AI grading always gives 1/5.** With an API key saved, every graded interview shows "1/5 fail, No feedback returned", whatever the grader said, and saves that in the history. The app reads the rating from the outer envelope of OpenAI's reply instead of the message inside it.
 2. **Medium: "Retry this case" does nothing.** After an interview is graded, the button links to the address the page is already on.
