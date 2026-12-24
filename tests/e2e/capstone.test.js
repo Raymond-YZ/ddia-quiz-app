@@ -132,6 +132,17 @@ pageTest('a failed AI grading saves nothing and offers a retry or self-grading',
   assert.deepEqual((await readSave(page)).capstone.attempts.map(a => a.method), ['self']);
 });
 
+const badReplies = ['{"choices":[]}', JSON.stringify({ choices:[{ message:{ content:'Sorry, I cannot grade this' } }] })];
+pageTest('a reply without a readable grade counts as failed and saves nothing', { hash:'#/interview/case-1', save:allDone(KEY),
+  before:stubApi([], n => ({ status:200, body:badReplies[n - 1] })) }, async page => {
+  await typeThrough(page);
+  await page.waitForSelector('#gstage:has-text("Grader returned no grade")');
+  await page.click('#retrygrade');
+  await page.waitForSelector('#gstage:has-text("Grader returned invalid JSON")');
+  assert.match(await page.innerText('#gstage'), /Grading failed/);
+  assert.deepEqual((await readSave(page)).capstone.attempts, []);
+});
+
 pageTest('"Retry this case" starts the interview again', { hash:'#/interview/case-1', save:allDone() }, async page => {
   await typeThrough(page);
   await page.click('#sgsave');
@@ -197,4 +208,54 @@ pageTest('going on while recording does not put the recording under the next que
   await page.waitForSelector('.qmeta:has-text("Question 2 of 5")');
   assert.equal(await listening(page), false, 'the microphone is still on, under a button that says ' + await page.innerText('#recbtn'));
   assert.equal(await page.inputValue('#transcript'), '');
+});
+
+async function recordAnd(page, button){
+  await page.click('#recbtn');
+  await page.waitForSelector('#recbtn.recording');
+  await page.click(button);
+}
+const question = (page, n) => page.waitForSelector('.qmeta:has-text("Question ' + n + ' of 5")');
+const transcriptIs = (page, text) => page.waitForFunction(t => document.getElementById('transcript').value === t, text);
+
+pageTest('a recording cut short by Next or Back is filed under its own question', { hash:'#/interview/case-1', save:allDone(KEY), before:withMic([]) }, async page => {
+  await page.fill('#transcript', 'typed first');
+  await recordAnd(page, '#nextq');
+  await question(page, 2);
+  await page.waitForSelector('#toast:has-text("for question 1")');
+  assert.equal(await page.inputValue('#transcript'), '');
+  await recordAnd(page, '#backq');
+  await question(page, 1);
+  assert.equal(await listening(page), false);
+  await page.waitForSelector('#toast:has-text("for question 2")');
+  assert.equal(await page.inputValue('#transcript'), 'typed first\nwhat I said');
+  await page.click('#nextq');
+  await question(page, 2);
+  await transcriptIs(page, 'what I said');
+});
+
+async function toLastQuestion(page){
+  for(let i = 1; i < 5; i++){ await page.fill('#transcript', 'answer ' + i); await page.click('#nextq'); await question(page, i + 1); }
+  await page.fill('#transcript', 'answer 5');
+}
+const lastHeard = [];
+pageTest('finishing while recording grades the last recording too', { hash:'#/interview/case-1', save:allDone(KEY), before:async page => {
+  await withMic([])(page);
+  await stubApi(lastHeard, n => n === 1 ? speech() : chatReply({ rating:3, feedback:'Fine.' }))(page);
+} }, async page => {
+  await toLastQuestion(page);
+  await recordAnd(page, '#nextq');
+  await page.waitForSelector('#gstage .score');
+  assert.equal(await listening(page), false);
+  assert.equal(lastHeard.length, 2);
+  assert.ok(lastHeard[1].body.includes('answer 5\\nwhat I said'));
+});
+
+pageTest('if the last recording cannot be transcribed, the question stays open once', { hash:'#/interview/case-1', save:allDone(), before:withMic([]) }, async page => {
+  await toLastQuestion(page);
+  await recordAnd(page, '#nextq');
+  await page.waitForSelector('#recnote:has-text("Transcription failed")');
+  assert.equal(await page.inputValue('#transcript'), 'answer 5');
+  await page.click('#nextq');
+  await page.waitForSelector('#gstage');
 });

@@ -43,6 +43,16 @@ test('a grade that is not JSON is an error', () => {
   assert.throws(() => app.parseGradingResult('Sorry, I cannot do that'), /invalid JSON/);
 });
 
+test('a grade without a rating is an error, not a made-up 1', () => {
+  for(const text of ['{}', 'null', '[]', '{"rating":"good"}']) assert.throws(() => app.parseGradingResult(text), /no rating/, text);
+});
+
+test('the grade is the message inside the chat reply', () => {
+  assert.equal(app.gradeText('{"choices":[{"message":{"content":"{\\"rating\\":4}"}}]}'), '{"rating":4}');
+  for(const reply of ['', 'x', 'null', '{}', '{"choices":[]}', '{"choices":[{"message":{"content":null}}]}'])
+    assert.throws(() => app.gradeText(reply), /no grade/, reply);
+});
+
 test('the transcription request carries the recording', async () => {
   const request = app.whisperRequest(new Blob(['audio bytes']), 'sk-secret');
   assert.equal(request.url, 'https://api.openai.com/v1/audio/transcriptions');

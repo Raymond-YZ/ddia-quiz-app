@@ -154,12 +154,19 @@ function gradingRequest(caseData, qa, apiKey){
     })
   };
 }
+/* The grade is text inside the chat reply's first choice. */
+function gradeText(reply){
+  var o, text;
+  try{ o = JSON.parse(reply); text = o.choices[0].message.content; }catch(e){}
+  if(typeof text !== 'string') throw new Error('Grader returned no grade');
+  return text;
+}
 function parseGradingResult(text){
   var o;
   try{ o = JSON.parse(text); }
   catch(e){ throw new Error('Grader returned invalid JSON'); }
-  var r = parseInt(o.rating, 10);
-  if(isNaN(r)) r = 1;
+  var r = parseInt(o && o.rating, 10);
+  if(isNaN(r)) throw new Error('Grader returned no rating');
   r = Math.max(1, Math.min(5, r));
   return {
     rating: r,
@@ -324,11 +331,8 @@ var IV = null; // active interview session (in-memory only)
 function stopInterviewMedia(){
   if(!IV) return;
   try{ if(IV.mr){ IV.mr.onstop = null; if(IV.mr.state !== 'inactive') IV.mr.stop(); } }catch(e){}
-  try{ if(IV.stream) IV.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
   try{ if(IV.recog) IV.recog.abort(); }catch(e){}
-  try{ if(IV.actx) IV.actx.close(); }catch(e){}
-  if(IV.timerH) clearInterval(IV.timerH);
-  if(IV.rafH) cancelAnimationFrame(IV.rafH);
+  endRecording();
   try{ if(typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }catch(e){}
   IV = null;
 }
@@ -637,8 +641,8 @@ function renderInterview(app, caseId){
     return;
   }
   IV = { caseId:caseId, qi:0, transcripts:c.questions.map(function(){ return ''; }),
-         recording:false, mr:null, chunks:[], stream:null, recog:null, liveTranscript:'',
-         actx:null, an:null, timerH:null, rafH:null, t0:0, blob:null };
+         recording:false, mr:null, pending:[], finishing:false, stream:null, recog:null,
+         actx:null, an:null, timerH:null, rafH:null, t0:0 };
 
   show(app, capstonePart(
     '<div class="panel bar"><a class="back" href="#/capstone">All cases</a></div>' +
@@ -684,17 +688,20 @@ function renderQStage(app, c){
   if(ta.value.trim()) document.getElementById('nextq').disabled = false;
 
   document.getElementById('recbtn').addEventListener('click', function(){
-    if(IV.recording) stopRecording(app, c);
-    else startRecording(app, c);
+    if(IV.recording) stopRecording();
+    else startRecording();
   });
   var back = document.getElementById('backq');
   if(back) back.addEventListener('click', function(){
+    stopRecording();
     IV.transcripts[i] = ta.value; IV.qi--; renderQStage(app, c); showQuestion();
   });
-  document.getElementById('nextq').addEventListener('click', function(){
+  document.getElementById('nextq').addEventListener('click', async function(){
+    stopRecording();
     IV.transcripts[i] = ta.value;
-    if(i === c.questions.length-1) renderGradeStage(app, c);
-    else { IV.qi++; renderQStage(app, c); showQuestion(); }
+    if(i === c.questions.length-1){
+      if(await transcriptsReady(this)) renderGradeStage(app, c);
+    }else { IV.qi++; renderQStage(app, c); showQuestion(); }
   });
 }
 
@@ -713,23 +720,26 @@ function pickMime(){
   return '';
 }
 
-async function startRecording(app, c){
+async function startRecording(){
+  var iv = IV, i = iv.qi;
   var note = document.getElementById('recnote');
+  var btn = document.getElementById('recbtn');
+  var ta = document.getElementById('transcript');
+  if(btn._asking) return;
+  btn._asking = true;
   try{
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-mic-api');
     var stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-    IV.stream = stream;
+    if(!btn.isConnected){ // the question was left while the browser asked for the microphone
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      return;
+    }
+    iv.stream = stream;
     var mime = pickMime();
     var mr = new MediaRecorder(stream, mime ? { mimeType:mime } : undefined);
-    IV.mr = mr; IV.chunks = []; IV.liveTranscript = '';
-    mr.ondataavailable = function(e){ if(e.data && e.data.size) IV.chunks.push(e.data); };
-    mr.onstop = function(){
-      try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
-      stopTimer(); stopWave();
-      var blob = new Blob(IV.chunks, { type: mr.mimeType || 'audio/webm' });
-      IV.blob = blob; IV.recording = false;
-      onRecordingDone(app, c, blob);
-    };
+    var chunks = [], live = { text:'' };
+    iv.mr = mr; iv.recog = null;
+    mr.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
     // live transcription fallback path
     if(state.settings.transcription === 'browser'){
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -740,53 +750,91 @@ async function startRecording(app, c){
           recog.onresult = function(e){
             var t = '';
             for(var i=0;i<e.results.length;i++) t += e.results[i][0].transcript;
-            IV.liveTranscript = t;
+            live.text = t;
           };
-          recog.start(); IV.recog = recog;
+          recog.start(); iv.recog = recog;
         }catch(e){ /* fall through to whisper/manual */ }
       }
     }
     startWave();
     mr.start();
-    IV.recording = true; IV.t0 = Date.now(); startTimer();
-    var btn = document.getElementById('recbtn');
+    var done = new Promise(function(resolve){
+      mr.onstop = function(){
+        if(iv.mr === mr) endRecording();
+        resolve(onRecordingDone(iv, i, ta, new Blob(chunks, { type: mr.mimeType || 'audio/webm' }), live));
+      };
+    });
+    iv.pending.push(done);
+    done.then(function(){ iv.pending = iv.pending.filter(function(p){ return p !== done; }); });
+    iv.recording = true; iv.t0 = Date.now(); startTimer();
     btn.textContent = 'Stop'; btn.classList.add('recording');
     if(note) note.textContent = 'Recording… tap Stop when you are done.';
   }catch(e){
+    if(!btn.isConnected) return;
+    endRecording();
     if(note) note.textContent = 'Microphone unavailable (' + (e && e.name ? e.name : 'error') + '). You can type your answer below instead.';
     toast('Mic unavailable. Type your answer instead.');
-  }
+  }finally{ btn._asking = false; }
 }
 
-function stopRecording(app, c){
+/* The microphone goes off here, at once; the text follows in onRecordingDone. */
+function stopRecording(){
+  if(!IV.recording) return;
   try{ if(IV.recog) IV.recog.stop(); }catch(e){}
-  try{ if(IV.mr && IV.mr.state !== 'inactive') IV.mr.stop(); }
-  catch(e){ // couldn't stop cleanly; just finalize UI
-    IV.recording = false; stopTimer(); stopWave();
-    var btn = document.getElementById('recbtn');
-    if(btn){ btn.textContent = 'Record'; btn.classList.remove('recording'); }
-  }
+  try{ if(IV.mr.state !== 'inactive') IV.mr.stop(); }
+  catch(e){ IV.pending = []; } // no recording will come
+  endRecording();
 }
-
-async function onRecordingDone(app, c, blob){
+function endRecording(){
+  IV.recording = false;
+  stopTimer(); stopWave();
+  if(IV.stream) IV.stream.getTracks().forEach(function(t){ t.stop(); });
   var btn = document.getElementById('recbtn');
   if(btn){ btn.textContent = 'Record'; btn.classList.remove('recording'); }
-  var note = document.getElementById('recnote');
-  var ta = document.getElementById('transcript');
-  try{
-    var text = await transcribe(blob);
-    if(ta){ ta.value = text; ta.dispatchEvent(new Event('input', {bubbles:true})); }
-    if(note) note.textContent = 'Transcription ready. Edit it if needed, then continue.';
-    toast('Transcription ready');
-  }catch(err){
-    if(note) note.textContent = 'Transcription failed: ' + err.message + '. You can type your answer below instead.';
-    toast('Transcription failed');
-  }
 }
 
-async function transcribe(blob){
+/* Waits for recordings still being transcribed. False if one failed, so it can be typed instead,
+   or if the interview was left meanwhile. */
+async function transcriptsReady(btn){
+  var iv = IV, back = document.getElementById('backq');
+  if(!iv.pending.length) return true;
+  btn.disabled = back.disabled = iv.finishing = true;
+  document.getElementById('recnote').textContent = 'Transcribing your answer…';
+  var results = await Promise.all(iv.pending);
+  iv.finishing = false;
+  if(!btn.isConnected) return false;
+  btn.disabled = back.disabled = false;
+  return results.every(Boolean);
+}
+
+/* Files the text under question i, where it was recorded, even if the reader has moved on.
+   ta is the box it was recorded from. */
+async function onRecordingDone(iv, i, ta, blob, live){
+  var text, failure;
+  try{ text = await transcribe(blob, live); }catch(err){ failure = err; }
+  if(IV !== iv) return false;
+  var where = ta.isConnected ? '' : ' for question ' + (i+1);
+  var note = document.getElementById('recnote');
+  if(failure){
+    if(note && !iv.recording) note.textContent = 'Transcription failed' + where + ': ' + failure.message + '. You can type your answer instead.';
+    toast('Transcription failed' + where);
+    return false;
+  }
+  // Once the reader is moving on they can't check what replaced their typed text, so keep both.
+  if(!ta.isConnected || iv.finishing) text = [iv.transcripts[i], text].filter(Boolean).join('\n');
+  if(!ta.isConnected) ta = iv.qi === i ? document.getElementById('transcript') : null;
+  iv.transcripts[i] = text;
+  if(ta){
+    ta.value = text; ta.dispatchEvent(new Event('input', {bubbles:true}));
+    if(note && !iv.recording) note.textContent = 'Transcription ready. Edit it if needed, then continue.';
+  }
+  toast('Transcription ready' + where);
+  return true;
+}
+
+async function transcribe(blob, live){
   if(state.settings.transcription === 'browser'){
-    if(IV.liveTranscript) return IV.liveTranscript;
+    if(live.text) return live.text;
     throw new Error('browser speech recognition produced no text');
   }
   var key = (state.settings.apiKey || '').trim();
@@ -857,7 +905,7 @@ function fakeWave(w){
   };
   tick();
 }
-function stopWave(){ if(IV && IV.rafH) cancelAnimationFrame(IV.rafH); try{ if(IV && IV.actx) IV.actx.close(); }catch(e){} }
+function stopWave(){ if(IV && IV.rafH) cancelAnimationFrame(IV.rafH); try{ if(IV && IV.actx) IV.actx.close(); }catch(e){} if(IV) IV.actx = null; }
 function startTimer(){
   stopTimerEl();
   IV.t0 = Date.now();
@@ -931,7 +979,7 @@ function renderGradeStage(app, c){
           var t = ''; try{ t = await res.text(); }catch(e){}
           throw new Error('Grading API error ' + res.status + ': ' + t.slice(0, 200));
         }
-        var g = parseGradingResult(await res.text());
+        var g = parseGradingResult(gradeText(await res.text()));
         saveAttempt(c.id, {
           rating:g.rating, feedback:g.feedback, missedConcepts:g.missedConcepts,
           method:'ai', transcripts:qa.map(function(x){ return x.transcript; })
@@ -970,7 +1018,7 @@ function resultCard(g, selfNote){
     (selfNote ? ' · ' + esc(selfNote) : '') + '</p></div>' +
     '<div class="panel"><h2>Feedback</h2><p>' + esc(g.feedback) + '</p>' + missed + '</div>' +
     '<div class="panel bar"><a class="btn ghost" href="#/capstone">Back to cases</a>' +
-    '<a class="btn" href="#/interview/' + esc(IV ? IV.caseId : '') + '">Retry this case</a></div>';
+    '<button class="btn" data-retry>Retry this case</button></div>';
 }
 
 function renderSelfGrade(mount, c, qa){
@@ -1109,6 +1157,7 @@ async function init(){
   window.addEventListener('hashchange', router);
   document.addEventListener('click', function(e){
     if(village && e.target.closest('[data-throw]')) village.throwSnowball();
+    if(e.target.closest('[data-retry]')) router(e); // the address stays the same, so start over here
   });
   router();
 }
@@ -1125,7 +1174,7 @@ _root.DDIA = {
   doneCount:doneCount, nextChapter:nextChapter, allChaptersDone:allChaptersDone, missingChapters:missingChapters,
   suggestSelfRating:suggestSelfRating,
   buildGradingMessages:buildGradingMessages, gradingRequest:gradingRequest,
-  parseGradingResult:parseGradingResult, whisperRequest:whisperRequest,
+  gradeText:gradeText, parseGradingResult:parseGradingResult, whisperRequest:whisperRequest,
   loadState:loadState, saveState:saveState, defaultState:defaultState,
   HIDE_ANSWERS:HIDE_ANSWERS, WINDOWS:WINDOWS, PARTS:PARTS,
   STORE_KEY:STORE_KEY, RATING_LABELS:RATING_LABELS, GRADE_MODEL:GRADE_MODEL
