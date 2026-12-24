@@ -3,7 +3,9 @@
 A supplemental study web app for *Designing Data-Intensive Applications* by Martin Kleppmann (O'Reilly).
 
 - **12 chapter quizzes** — each chapter gets a summary (overview + per-section takeaways) and 12 questions (7 single-choice multiple choice + 5 multi-select). Every question explains the answer and names the book section it came from, so you can flip straight to it.
-- **Capstone interviews** — 4 system-design case studies (social-media timeline feed, distributed rate limiter, exactly-once payment ledger, multi-region key-value store). Each case asks 5 questions aloud via text-to-speech; you answer by voice, and your answers are graded 1–5 against a rubric (5 exceptional, 4 pass, 3 maybe, 2 needs work, 1 fail). Unlocks after all 12 chapter quizzes are done.
+- **One chapter at a time**: a chapter is done when a single attempt scores 100%, and that opens the next one. After a lower score, missed questions name the section to reread but not the right answer. To show answers after every attempt, set `HIDE_ANSWERS` to `false` at the top of `app.js`.
+- **The village**: each chapter has a house with four windows, one for every three right answers at your best score. The chapel lights when all 12 houses are fully lit. Click the snow to throw a snowball; it never changes your progress.
+- **Capstone interviews** — 4 system-design case studies (social-media timeline feed, distributed rate limiter, exactly-once payment ledger, multi-region key-value store). Each case asks 5 questions aloud via text-to-speech; you answer by voice, and your answers are graded 1–5 against a rubric (5 exceptional, 4 pass, 3 maybe, 2 needs work, 1 fail). Opens when all 12 chapters are done.
 - **Progress saved locally** — quiz answers, best scores, and capstone attempts persist in the browser (localStorage) across close/reopen.
 
 ## Run it
@@ -24,9 +26,11 @@ Speaking the questions needs nothing. Transcribing your answers and grading them
 ## Layout
 
 - `index.html`, `styles.css`, `app.js` — the app shell
+- `village.js` — the scenery, nightfall and snowballs
+- `fonts/` — Newsreader, self-hosted, with its license
 - `content/ch01.json` … `content/ch12.json` — chapter summaries + quizzes
 - `content/capstone.json` — interview cases + grading rubrics
 - `run.py` — tiny static file server
 - `design/` — UI mockups (local only)
 
-Color scheme follows the book's O'Reilly cover: paper white, O'Reilly red, black.
+The look is a snowy village: a pale winter map, white panels and one deep blue accent (`#1f5673`). The home page goes from day through a rose dusk to a dark green night as you scroll. The other pages stay in daylight.
