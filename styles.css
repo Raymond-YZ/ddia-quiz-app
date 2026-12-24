@@ -198,12 +198,13 @@ a.chapter-row:hover .pill{background:var(--accent-dark)}
 .opt.fixed{cursor:default;border-color:#b9c7c6}
 .opt input,.checkline input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .opt input:focus-visible{outline:none}
+.opt-num{flex:none;width:18px;margin-right:-6px;color:var(--ink-soft)}
 .opt-text{flex:1;min-width:0}
 .opt.right{border:2.5px solid var(--right);background:var(--right-tint);padding:10px 15px}
 .opt.miss{border:2.5px dashed var(--miss);background:var(--miss-tint);padding:10px 15px}
-.opt.picked{border:2.5px solid var(--ink-soft);padding:10px 15px}
 .mark{flex:none;display:flex;align-items:center;gap:8px;font-size:1.0625rem}
 .explain{display:flex;gap:14px;align-items:flex-start;padding-top:18px;border-top:1px solid var(--line)}
+.explain > div{min-width:0;overflow-wrap:anywhere}
 .explain .icon{width:26px;height:26px}
 .explain .hint{margin-top:10px;font-size:inherit}
 .explain .hint strong{color:var(--ink);font-weight:500}
@@ -296,8 +297,8 @@ code{font-family:var(--mono);font-size:.85em;background:var(--land);padding:2px 
   .tabs a{height:60px;font-size:1.0625rem}
   .footer-in{min-height:96px}
   .opt{flex-wrap:wrap}
-  .opt-text{flex-basis:calc(100% - 34px)}
-  .mark{padding-left:34px}
+  .opt-text{flex-basis:calc(100% - 60px)}
+  .mark{flex:0 1 auto;padding-left:34px}
   .cases{grid-template-columns:minmax(0,1fr);gap:8px}
   .seg button{padding:8px 13px}
 }

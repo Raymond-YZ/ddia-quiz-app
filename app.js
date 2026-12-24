@@ -5,8 +5,6 @@
 /* ---------------- constants ---------------- */
 var STORE_KEY = 'ddia-quiz-app-v1';
 var TOTAL = 12;
-/* After an attempt below 100%, keep the right answers and their explanations out of missed questions. */
-var HIDE_ANSWERS = true;
 var QUESTIONS_PER_CHAPTER = 12;
 var WINDOWS = 4;
 var PARTS = [
@@ -449,32 +447,25 @@ function renderClosedChapter(app, n){
     '<a class="btn ghost" href="#/">All chapters</a></div></div>') + chapterGrove(n));
 }
 
-/* Marks an option after a check. With `reveal` off, nothing here may say which options are right. */
-function optionMark(q, picked, right, ok, reveal){
-  if(ok || reveal){
-    if(picked) return right ? { cls:' right', icon:TICK, text:'Your answer, correct' } : { cls:' miss', icon:CROSS, text:'Your answer, not correct' };
-    return right ? { cls:' right', icon:TICK, text:'Correct answer' } : null;
-  }
-  if(!picked) return null;
-  return q.type === 'multi' ? { cls:' picked', icon:'', text:'Your answer' } : { cls:' miss', icon:CROSS, text:'Your answer, not correct' };
+/* Marks an option after a check. */
+function optionMark(picked, right){
+  if(picked) return right ? { cls:' right', icon:TICK, text:'Your answer, correct' } : { cls:' miss', icon:CROSS, text:'Your answer, not correct' };
+  return right ? { cls:' right', icon:TICK, text:'Correct answer' } : null;
 }
-function questionPanel(q, qi, total, sel, marked, perfect){
+function questionPanel(q, qi, total, sel, marked){
   var ok = marked && scoreQuestion(q, sel);
-  var reveal = perfect || !HIDE_ANSWERS;
   var multi = q.type === 'multi';
   var opts = q.options.map(function(opt, oi){
     var picked = sel.indexOf(oi) >= 0;
-    var mark = marked ? optionMark(q, picked, q.answer.indexOf(oi) >= 0, ok, reveal) : null;
+    var mark = marked ? optionMark(picked, q.answer.indexOf(oi) >= 0) : null;
     return '<label class="opt' + (marked ? ' fixed' : '') + (mark ? mark.cls : '') + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q_' + esc(q.id) + '" value="' + oi + '"' +
-      (picked ? ' checked' : '') + (marked ? ' disabled' : '') + '><span class="opt-text">' + esc(opt) + '</span>' +
+      (picked ? ' checked' : '') + (marked ? ' disabled' : '') + '><span class="opt-num">' + (oi+1) + '.</span> <span class="opt-text">' + esc(opt) + '</span>' +
       (mark ? '<span class="mark">' + mark.icon + mark.text + '</span>' : '') + '</label>';
   }).join('');
   var explain = '';
   if(marked){
-    var missed = !sel.length ? 'You left this one empty.' : multi ? 'At least one choice is wrong or missing.' : '';
-    explain = '<div class="explain">' + windowIcon(ok) + '<div><p><strong>' + (ok ? 'Correct.' : 'Missed.') + '</strong> ' +
-      (ok || reveal ? esc(q.explanation) : missed) + '</p>' +
-      '<p class="hint">' + (ok || reveal ? 'Find it in the book: ' : 'Reread in the book: ') + '<strong>' + esc(q.bookRef) + '</strong></p></div></div>';
+    explain = '<div class="explain">' + windowIcon(ok) + '<div><p><strong>' + (ok ? 'Correct.' : 'Missed.') + '</strong> ' + esc(q.explanation) + '</p>' +
+      '<p class="hint">' + (ok ? 'Find it in the book: ' : 'Reread in the book: ') + '<strong>' + esc(q.bookRef) + '</strong></p></div></div>';
   }
   return '<div class="panel q' + (marked ? (ok ? ' correct' : ' wrong') : '') + '" role="group" aria-labelledby="t_' + esc(q.id) + '">' +
     '<p class="qmeta">Question ' + (qi+1) + ' of ' + total + ', ' + (multi ? 'select all that apply' : 'select one') + '</p>' +
@@ -528,7 +519,7 @@ function renderChapter(app, n){
     }).join('') + '</div>';
   var quiz = ch.questions.map(function(q, qi){
     var sel = Array.isArray(cs.answers[q.id]) ? cs.answers[q.id] : [];
-    return part(firs(QUIZ_FIRS[qi % QUIZ_FIRS.length]), questionPanel(q, qi, ch.questions.length, sel, marked, g.pct === 100));
+    return part(firs(QUIZ_FIRS[qi % QUIZ_FIRS.length]), questionPanel(q, qi, ch.questions.length, sel, marked));
   }).join('');
   var controls = marked ? resultPanel(n, g)
     : '<div class="panel bar"><span id="answered">' + answeredLine(ch, n) + '</span><div class="row">' +
@@ -1180,7 +1171,7 @@ _root.DDIA = {
   buildGradingMessages:buildGradingMessages, gradingRequest:gradingRequest,
   gradeText:gradeText, parseGradingResult:parseGradingResult, whisperRequest:whisperRequest,
   loadState:loadState, saveState:saveState, defaultState:defaultState,
-  HIDE_ANSWERS:HIDE_ANSWERS, WINDOWS:WINDOWS, PARTS:PARTS,
+  WINDOWS:WINDOWS, PARTS:PARTS,
   STORE_KEY:STORE_KEY, RATING_LABELS:RATING_LABELS, GRADE_MODEL:GRADE_MODEL
 };
 })();

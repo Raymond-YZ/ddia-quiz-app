@@ -62,57 +62,45 @@ pageTest('91.7% keeps the next chapter closed, with "Try again" as the main butt
   }
 });
 
-/* Checks that a page after a failed attempt cannot be read, or inspected, for the right answers. */
-async function assertNoLeaks(page, missed){
-  const everything = await page.evaluate(() => {
-    const parts = [document.documentElement.textContent];
-    document.querySelectorAll('*').forEach(e => { for(const a of e.attributes) parts.push(a.value); });
-    return parts.join('\n');
-  });
-  for(const q of missed){
-    assert.ok(!everything.includes(q.explanation), q.id + ' explanation');
-    assert.ok(!everything.includes(q.explanation.slice(0, 40)), q.id + ' start of explanation');
-    const shown = await panel(page, q).innerText();
-    assert.match(shown, /Missed\./);
-    assert.ok(shown.includes(q.bookRef), q.id + ' book section');
-    // With their text and number taken out, options must look the same whether they are right or wrong.
-    const options = await panel(page, q).locator('.opt').evaluateAll(list => list.map(o => {
-      const picked = o.querySelector('input').checked, copy = o.cloneNode(true);
-      copy.querySelector('input').removeAttribute('value');
-      copy.querySelector('.opt-text').textContent = '';
-      return { picked, html:copy.outerHTML };
-    }));
-    for(const picked of [true, false]){
-      const looks = new Set(options.filter(o => o.picked === picked).map(o => o.html));
-      assert.ok(looks.size <= 1, q.id + (picked ? ' picked' : ' other') + ' options differ: ' + [...looks].join('\n'));
-    }
-    assert.doesNotMatch(options.filter(o => !o.picked).map(o => o.html).join(), /right|correct|class="mark"/i, q.id);
-    if(q.type === 'multi') assert.doesNotMatch(options.map(o => o.html).join(), /correct|miss|right/i, q.id + ' does not say which picks are right');
-  }
+/* Checks that a missed question shows its right answers, what was picked, the explanation and the section to reread. */
+async function assertAnswered(page, q, picks){
+  const shown = await panel(page, q).innerText();
+  assert.match(shown, /Missed\./, q.id);
+  assert.ok(shown.includes(q.explanation), q.id + ' explanation');
+  assert.ok(shown.includes('Reread in the book: ' + q.bookRef), q.id + ' book section');
+  const marks = await panel(page, q).locator('.opt').evaluateAll(list => list.map(o => o.querySelector('.mark')?.textContent.trim() || ''));
+  assert.deepEqual(marks, q.options.map((_, i) => picks.includes(i)
+    ? (q.answer.includes(i) ? 'Your answer, correct' : 'Your answer, not correct')
+    : (q.answer.includes(i) ? 'Correct answer' : '')), q.id);
 }
 
-pageTest('a failed attempt leaks no right answers or explanations for missed questions', { hash:'#/chapter/1' }, async page => {
-  const pair = [multis[0].answer[0], wrongOption(multis[0])];
+pageTest('a failed attempt shows the right answers, and which book section to reread for each miss', { hash:'#/chapter/1' }, async page => {
   const instead = {
     [singles[0].id]:[wrongOption(singles[0])],
     [singles[1].id]:[],
-    [multis[0].id]:pair,                     // one right, one wrong
-    [multis[1].id]:multis[1].answer.slice(1), // one short
-    [multis[2].id]:[0, 1, 2, 3],              // everything
+    [multis[0].id]:[multis[0].answer[0], wrongOption(multis[0])], // one right, one wrong
+    [multis[1].id]:multis[1].answer.slice(1),                     // one short
+    [multis[2].id]:[0, 1, 2, 3],                                  // everything
     [multis[3].id]:[]
   };
   const missed = chapter1.questions.filter(q => instead[q.id]), right = chapter1.questions.filter(q => !instead[q.id]);
   await answer(page, 1, instead);
   await page.click('#check');
-  await assertNoLeaks(page, missed);
-  assert.equal(await page.locator('.q.wrong').count(), missed.length);
-  for(const q of right) assert.ok((await panel(page, q).innerText()).includes(q.explanation), q.id + ' was right, so it is explained');
-  await page.reload();
-  await page.waitForSelector('#result');
-  await assertNoLeaks(page, missed);
+  for(const reload of [false, true]){
+    if(reload){ await page.reload(); await page.waitForSelector('#result'); }
+    assert.equal(await page.locator('.q.wrong').count(), missed.length);
+    for(const q of missed) await assertAnswered(page, q, instead[q.id]);
+    for(const q of right){
+      const shown = await panel(page, q).innerText();
+      assert.ok(shown.includes(q.explanation) && shown.includes('Find it in the book: ' + q.bookRef), q.id);
+    }
+  }
+  await page.click('#retake');
+  await page.waitForSelector('#check');
+  assert.equal(await page.locator('.explain, .mark').count(), 0, 'a new try starts without the answers');
 });
 
-pageTest('a worse retake after 100% changes nothing that was earned, and hides answers again',
+pageTest('a worse retake after 100% changes nothing that was earned',
   { hash:'#/chapter/1', save:save({ 1:{ answers:rightAnswers(chapter1), checked:true, best:100, attempts:1 } }) }, async page => {
     await page.click('#retake');
     assert.equal(await page.locator('.q input:checked').count(), 0);
@@ -123,13 +111,26 @@ pageTest('a worse retake after 100% changes nothing that was earned, and hides a
     assert.equal(await page.locator('#result .btn:not(.ghost)').innerText(), 'Try again');
     assert.equal(await page.locator('#result a.btn.ghost').innerText(), 'Next chapter');
     assert.equal(await page.locator('#result a.btn.ghost').getAttribute('href'), '#/chapter/2');
-    await assertNoLeaks(page, [multis[0]]);
+    await assertAnswered(page, multis[0], [wrongOption(multis[0])]);
     await assertHouse(page, 1, 4);
     const saved = (await readSave(page)).chapters[1];
     assert.deepEqual([saved.best, saved.attempts], [100, 2]);
     await go(page, '#/');
     assert.equal(await row(page, 2).getAttribute('href'), '#/chapter/2');
   });
+
+pageTest('every question numbers its options 1 to 4, before and after checking', { hash:'#/chapter/1' }, async page => {
+  for(const checked of [false, true]){
+    if(checked){ await page.click('#check'); await page.waitForSelector('#result'); }
+    for(const q of chapter1.questions) assert.deepEqual(
+      await panel(page, q).locator('.opt').evaluateAll(l => l.map(o => o.querySelector('.opt-num').textContent + ' ' + o.querySelector('.opt-text').textContent)),
+      q.options.map((o, i) => (i + 1) + '. ' + o), q.id);
+  }
+  const first = singles[0];
+  await page.click('#retake');
+  await page.getByRole('radio', { name:'2. ' + first.options[1], exact:true }).check();
+  assert.deepEqual((await readSave(page)).chapters[1].answers[first.id], [1], 'number 2 is still saved as index 1');
+});
 
 pageTest('answers given so far are still there after a reload', { hash:'#/chapter/1' }, async page => {
   await page.check('input[name="q_' + singles[0].id + '"][value="2"]');
