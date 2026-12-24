@@ -4,7 +4,7 @@
 
 **Result:** 114 tests, 109 pass and 5 fail. All 57 unit tests pass. Of the 57 browser tests, 52 pass. The 5 failures are real bugs in the capstone interview. The same faulty code is in the version on main, so the restyle did not cause them. The tests are in `tests/`, and the README says how to run them.
 
-**After the fixes, same day:** all 5 bugs below are fixed, and tests for the fixes were added. The full run is now 120 tests, 120 pass: 59 unit and 61 browser.
+**After the fixes, same day:** all 5 bugs below are fixed, and tests for the fixes were added. Two code reviews then found more, mostly in interview recording, and those are fixed too. The full run is now 130 tests, 130 pass: 59 unit and 71 browser.
 
 **What works**
 
@@ -14,7 +14,7 @@
 - The chapel lights and the capstone opens when all 12 chapters are done, and not at 11.
 - Snowballs never change saved progress, and windows always return to their true state.
 - Night falls on the home page only. With reduced motion, nothing flies and it stays day.
-- Every screen fits at 1280, 390 and 360 pixels wide, its text has a contrast of at least 4.5 to 1, and it logs no errors.
+- Every screen fits at 1280, 390, 360 and 320 pixels wide, its text has a contrast of at least 4.5 to 1, and it logs no errors.
 
 **Bugs found, all fixed since**
 

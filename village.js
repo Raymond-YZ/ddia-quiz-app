@@ -224,7 +224,7 @@ function mount(root, options){
     frame = 0;
     var progress = 0;
     if(dayEnds && nightBy && !reducedMotion.matches){
-      progress = nightProgress(scrollY, scrollY + dayEnds.getBoundingClientRect().bottom - 40,
+      progress = nightProgress(scrollY, scrollY + dayEnds.getBoundingClientRect().bottom,
         scrollY + nightBy.getBoundingClientRect().top - innerHeight * 0.8);
     }
     if(progress === shown) return;

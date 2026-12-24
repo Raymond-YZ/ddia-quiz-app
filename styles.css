@@ -305,6 +305,11 @@ code{font-family:var(--mono);font-size:.85em;background:var(--land);padding:2px 
   .brand{font-size:1.2rem}
   .tabs{gap:11px}
 }
+@media (max-width:340px){
+  .brand{font-size:1.1rem}
+  .tabs{gap:9px}
+  .tabs a{font-size:1rem}
+}
 @media (prefers-reduced-motion:reduce){
   .chapter-row.enter{animation:none}
   .toast{transition:none}

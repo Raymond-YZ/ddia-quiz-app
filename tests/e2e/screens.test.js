@@ -25,7 +25,7 @@ async function assertLooksRight(page, where){
   assert.deepEqual(found, [], where);
 }
 
-for(const width of [1280, 390, 360]){
+for(const width of [1280, 390, 360, 320]){
   for(const visit of VISITS) pageTest('at ' + width + ', ' + visit.name + ': every screen fits and is readable', { width, save:visit.save }, async page => {
     for(const [hash, landmark] of Object.entries(visit.screens)){
       await go(page, hash);

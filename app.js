@@ -951,7 +951,7 @@ function renderGradeStage(app, c){
     '<p>' + answered + ' of ' + qa.length + ' questions answered.</p>' +
     '<div class="row"><button class="btn ghost" id="exportqa">Copy answers for Hiro to grade</button>' +
     '<span id="expmsg" class="hint" role="status"></span></div></div>' +
-    '<div id="gstage" class="column" aria-live="polite"></div>'));
+    '<div id="gstage" class="column"></div>'));
   window.scrollTo(0,0);
   focusOn(document.getElementById('ghead'));
   var st = document.getElementById('gstage');
@@ -973,7 +973,7 @@ function renderGradeStage(app, c){
   });
 
   if(key){
-    st.innerHTML = '<div class="panel"><p>Grading with the AI interviewer against the case rubric…</p></div>';
+    st.innerHTML = '<div class="panel"><p role="status">Grading with the AI interviewer against the case rubric…</p></div>';
     (async function(){
       try{
         var req = gradingRequest(c, qa, key);
@@ -988,6 +988,7 @@ function renderGradeStage(app, c){
           method:'ai', transcripts:qa.map(function(x){ return x.transcript; })
         });
         st.innerHTML = resultCard(g, null);
+        toast('Graded: ' + g.rating + '/5');
       }catch(err){
         st.innerHTML = errorPanel('Grading failed', '<p>' + esc(err.message) + '</p>' +
           '<div class="row"><button class="btn ghost" id="retrygrade">Retry</button>' +
