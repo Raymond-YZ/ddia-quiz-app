@@ -1,0 +1,208 @@
+'use strict';
+const { useBrowser, pageTest, go, readSave, answer, wrongOption, windowsOnScreen, assert } = require('../support/browser.js');
+const { readChapter, rightAnswers, save, doneChapter, doneUpTo } = require('../support/app.js');
+useBrowser();
+
+const chapter1 = readChapter(1);
+const singles = chapter1.questions.filter(q => q.type === 'single');
+const multis = chapter1.questions.filter(q => q.type === 'multi');
+const panel = (page, q) => page.locator('.q', { has:page.locator('[id="t_' + q.id + '"]') });
+const row = (page, n) => page.locator('.chapter-row').nth(n - 1);
+
+async function assertHouse(page, n, lit){
+  const houses = (await windowsOnScreen(page)).filter(h => h.name === 'the chapter ' + n + ' house');
+  assert.ok(houses.length > 0);
+  for(const h of houses) assert.deepEqual([h.told, h.shining, h.dark], [lit, lit, 4 - lit]);
+}
+
+pageTest('a perfect attempt lights the house, opens the next chapter and survives a reload', { hash:'#/chapter/1' }, async page => {
+  await answer(page, 1);
+  await page.click('#check');
+  const result = page.locator('#result');
+  assert.match(await result.innerText(), /100%\s+12 of 12 right/);
+  assert.equal(await page.locator('.q.correct').count(), 12);
+  for(const q of chapter1.questions) assert.ok((await panel(page, q).innerText()).includes(q.explanation), q.id);
+  await assertHouse(page, 1, 4);
+  // "Next chapter" is the main button, the retake is the quiet one.
+  assert.equal(await result.locator('.btn:not(.ghost)').innerText(), 'Next chapter');
+  await result.getByText('Next chapter').click();
+  await page.waitForSelector('h1:has-text("2. ")');
+  assert.equal(await page.locator('.q').count(), 12);
+
+  for(const reload of [false, true]){
+    if(reload) await page.reload(); else await go(page, '#/');
+    await page.waitForSelector('.hero');
+    assert.match(await page.innerText('.count'), /1 of 12 houses fully lit/);
+    assert.equal(await page.textContent('.ring text'), '1/12');
+    assert.match(await page.innerText('#footcount'), /1 of 12 houses fully lit/);
+    await assertHouse(page, 1, 4);
+    assert.equal(await page.locator('.street [data-name="the chapter 1 house"] .smoke').count(), 1);
+    assert.equal(await page.locator('.smoke').count(), 2, 'only chapter 1 has smoke, in the street and in its row');
+    assert.equal(await row(page, 2).getAttribute('href'), '#/chapter/2');
+    assert.equal(await row(page, 3).getAttribute('href'), null);
+  }
+});
+
+pageTest('91.7% keeps the next chapter closed, with "Try again" as the main button', { hash:'#/chapter/1' }, async page => {
+  await answer(page, 1, { [singles[0].id]:[wrongOption(singles[0])] });
+  await page.click('#check');
+  assert.match(await page.innerText('#result'), /91\.7%\s+11 of 12 right[^]*It takes 100% in one attempt/);
+  assert.equal(await page.locator('#result .btn:not(.ghost)').innerText(), 'Try again');
+  assert.equal(await page.getByText('Next chapter').count(), 0);
+  assert.equal(await page.locator('main a[href="#/chapter/2"]').count(), 0);
+  await assertHouse(page, 1, 3);
+  for(const reload of [false, true]){
+    if(reload) await page.reload(); else await go(page, '#/');
+    await page.waitForSelector('.hero');
+    assert.match(await page.innerText('.count'), /0 of 12 houses fully lit/);
+    assert.equal(await page.locator('.smoke').count(), 0);
+    assert.equal(await row(page, 2).getAttribute('href'), null);
+    assert.match(await row(page, 2).innerText(), /Opens after chapter 1/);
+    assert.match(await row(page, 1).innerText(), /Best 91\.7%/);
+  }
+});
+
+/* Checks that a page after a failed attempt cannot be read, or inspected, for the right answers. */
+async function assertNoLeaks(page, missed){
+  const everything = await page.evaluate(() => {
+    const parts = [document.documentElement.textContent];
+    document.querySelectorAll('*').forEach(e => { for(const a of e.attributes) parts.push(a.value); });
+    return parts.join('\n');
+  });
+  for(const q of missed){
+    assert.ok(!everything.includes(q.explanation), q.id + ' explanation');
+    assert.ok(!everything.includes(q.explanation.slice(0, 40)), q.id + ' start of explanation');
+    const shown = await panel(page, q).innerText();
+    assert.match(shown, /Missed\./);
+    assert.ok(shown.includes(q.bookRef), q.id + ' book section');
+    // With their text and number taken out, options must look the same whether they are right or wrong.
+    const options = await panel(page, q).locator('.opt').evaluateAll(list => list.map(o => {
+      const picked = o.querySelector('input').checked, copy = o.cloneNode(true);
+      copy.querySelector('input').removeAttribute('value');
+      copy.querySelector('.opt-text').textContent = '';
+      return { picked, html:copy.outerHTML };
+    }));
+    for(const picked of [true, false]){
+      const looks = new Set(options.filter(o => o.picked === picked).map(o => o.html));
+      assert.ok(looks.size <= 1, q.id + (picked ? ' picked' : ' other') + ' options differ: ' + [...looks].join('\n'));
+    }
+    assert.doesNotMatch(options.filter(o => !o.picked).map(o => o.html).join(), /right|correct|class="mark"/i, q.id);
+    if(q.type === 'multi') assert.doesNotMatch(options.map(o => o.html).join(), /correct|miss|right/i, q.id + ' does not say which picks are right');
+  }
+}
+
+pageTest('a failed attempt leaks no right answers or explanations for missed questions', { hash:'#/chapter/1' }, async page => {
+  const pair = [multis[0].answer[0], wrongOption(multis[0])];
+  const instead = {
+    [singles[0].id]:[wrongOption(singles[0])],
+    [singles[1].id]:[],
+    [multis[0].id]:pair,                     // one right, one wrong
+    [multis[1].id]:multis[1].answer.slice(1), // one short
+    [multis[2].id]:[0, 1, 2, 3],              // everything
+    [multis[3].id]:[]
+  };
+  const missed = chapter1.questions.filter(q => instead[q.id]), right = chapter1.questions.filter(q => !instead[q.id]);
+  await answer(page, 1, instead);
+  await page.click('#check');
+  await assertNoLeaks(page, missed);
+  assert.equal(await page.locator('.q.wrong').count(), missed.length);
+  for(const q of right) assert.ok((await panel(page, q).innerText()).includes(q.explanation), q.id + ' was right, so it is explained');
+  await page.reload();
+  await page.waitForSelector('#result');
+  await assertNoLeaks(page, missed);
+});
+
+pageTest('a worse retake after 100% changes nothing that was earned, and hides answers again',
+  { hash:'#/chapter/1', save:save({ 1:{ answers:rightAnswers(chapter1), checked:true, best:100, attempts:1 } }) }, async page => {
+    await page.click('#retake');
+    assert.equal(await page.locator('.q input:checked').count(), 0);
+    await answer(page, 1, { [multis[0].id]:[wrongOption(multis[0])] });
+    await page.click('#check');
+    assert.match(await page.innerText('#result'), /91\.7%[^]*already finished this chapter[^]*Best score 100%\. Attempts: 2/);
+    assert.doesNotMatch(await page.innerText('#result'), /It takes 100%/);
+    assert.equal(await page.locator('#result .btn:not(.ghost)').innerText(), 'Try again');
+    assert.equal(await page.locator('#result a.btn.ghost').innerText(), 'Next chapter');
+    assert.equal(await page.locator('#result a.btn.ghost').getAttribute('href'), '#/chapter/2');
+    await assertNoLeaks(page, [multis[0]]);
+    await assertHouse(page, 1, 4);
+    const saved = (await readSave(page)).chapters[1];
+    assert.deepEqual([saved.best, saved.attempts], [100, 2]);
+    await go(page, '#/');
+    assert.equal(await row(page, 2).getAttribute('href'), '#/chapter/2');
+  });
+
+pageTest('answers given so far are still there after a reload', { hash:'#/chapter/1' }, async page => {
+  await page.check('input[name="q_' + singles[0].id + '"][value="2"]');
+  await page.check('input[name="q_' + multis[0].id + '"][value="0"]');
+  await page.check('input[name="q_' + multis[0].id + '"][value="3"]');
+  assert.match(await page.innerText('#answered'), /2 of 12 answered/);
+  await page.reload();
+  await page.waitForSelector('#answered');
+  assert.match(await page.innerText('#answered'), /2 of 12 answered/);
+  assert.deepEqual(await page.locator('.q input:checked').evaluateAll(l => l.map(i => i.name + i.value).sort()),
+    ['q_' + singles[0].id + '2', 'q_' + multis[0].id + '0', 'q_' + multis[0].id + '3'].sort());
+});
+
+pageTest('a closed chapter opened by its address shows only the way to the chapter to finish', { hash:'#/chapter/5', save:doneUpTo(2) }, async page => {
+  assert.equal(await page.locator('.q, #check, .summary').count(), 0);
+  assert.match(await page.innerText('main h1'), /Chapter 5 is still closed/);
+  assert.equal(await page.locator('main .btn:not(.ghost)').getAttribute('href'), '#/chapter/3');
+  await go(page, '#/chapter/4');
+  assert.equal(await page.locator('.q').count(), 0);
+  assert.equal(await page.locator('main .btn:not(.ghost)').getAttribute('href'), '#/chapter/3');
+  await page.click('main .btn:not(.ghost)');
+  await page.waitForSelector('.q');
+  assert.equal(await page.locator('.q').count(), 12);
+});
+
+pageTest('looking at a closed chapter does not open it', { hash:'#/chapter/5' }, async page => {
+  await go(page, '#/');
+  assert.equal(await row(page, 5).getAttribute('href'), null);
+  await go(page, '#/chapter/5');
+  assert.equal(await page.locator('.q').count(), 0);
+});
+
+pageTest('a chapter begun in an older save stays open', { save:save({ 1:doneChapter(), 6:{ answers:{ 'ch6-q01':[1] }, checked:false, best:0, attempts:0 } }) }, async page => {
+  const links = await page.locator('a.chapter-row').evaluateAll(l => l.map(a => a.getAttribute('href')));
+  assert.deepEqual(links, ['#/chapter/1', '#/chapter/2', '#/chapter/6']);
+  await go(page, '#/chapter/6');
+  assert.equal(await page.locator('.q').count(), 12);
+});
+
+pageTest('a corrupt save still starts the app', { save:'garbage{{{' }, async page => {
+  assert.match(await page.innerText('.count'), /0 of 12 houses fully lit/);
+  assert.equal(await page.locator('a.chapter-row').count(), 1);
+});
+
+pageTest('focus follows Check to the result and Try again to the first question', { hash:'#/chapter/1' }, async page => {
+  await page.check('input[name="q_' + singles[0].id + '"][value="0"]');
+  await page.focus('#check');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#result');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'result');
+  await page.waitForFunction(() => { const b = document.activeElement.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
+  await page.focus('#retake');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#check');
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.q')), true);
+  await page.waitForFunction(() => { const b = document.activeElement.getBoundingClientRect(); return b.top >= -1 && b.top < innerHeight / 2; });
+  assert.equal(await page.locator('.q input:checked').count(), 0);
+  assert.deepEqual((await readSave(page)).chapters[1].answers, {});
+});
+
+pageTest('going to another screen moves focus to it and marks its tab', {}, async page => {
+  await page.click('[data-tab=settings]');
+  await page.waitForSelector('#apikey');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'app');
+  assert.equal(await page.locator('[aria-current=page]').innerText(), 'Settings');
+});
+
+pageTest('a missing chapter file is reported and the rest still works',
+  { allow:/404/, before:page => page.route('**/content/ch03.json', route => route.fulfill({ status:404 })) }, async page => {
+    assert.match(await page.innerText('[role=alert]'), /content\/ch03\.json/);
+    assert.equal(await page.locator('.chapter-row').count(), 11);
+    await go(page, '#/chapter/3');
+    assert.match(await page.innerText('[role=alert]'), /Chapter 3 is missing/);
+    await go(page, '#/chapter/1');
+    assert.equal(await page.locator('.q').count(), 12);
+  });

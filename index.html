@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DDIA Study — Designing Data-Intensive Applications</title>
+<title>DDIA Study: Designing Data-Intensive Applications</title>
+<link rel="preload" href="fonts/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="masthead">
-  <div class="wrap masthead-in">
+  <div class="masthead-in">
     <a class="brand" href="#/">DDIA&nbsp;Study</a>
     <nav class="tabs">
       <a href="#/" data-tab="chapters">Chapters</a>
@@ -17,8 +18,15 @@
     </nav>
   </div>
 </header>
-<main id="app" class="wrap" aria-live="polite"></main>
+<main id="app" class="village" tabindex="-1"></main>
+<footer class="footer">
+  <div class="footer-in">
+    <span id="footcount">DDIA Study</span>
+    <button class="btn" type="button" data-throw>Throw a snowball</button>
+  </div>
+</footer>
 <div id="toast" class="toast" role="status"></div>
+<script src="village.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
