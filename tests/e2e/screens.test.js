@@ -65,3 +65,18 @@ pageTest('the page uses the Newsreader font it carries', {}, async page => {
   assert.ok(await page.evaluate(() => Array.from(document.fonts).some(f => f.family.includes('Newsreader') && f.status === 'loaded')));
   assert.match(await page.evaluate(() => getComputedStyle(document.body).fontFamily), /^"?Newsreader/);
 });
+
+pageTest('at 320, every checked chapter keeps its marks and explanations inside their boxes', { width:320, save:doneUpTo(12) }, async page => {
+  for(let n = 1; n <= 12; n++){
+    await go(page, '#/chapter/' + n);
+    await page.waitForSelector('.opt');
+    if(await page.locator('#retake').count()) await page.click('#retake');
+    for(const q of await page.locator('.q').all()) for(const i of [0, 3]) await q.locator('.opt input').nth(i).check();
+    await page.click('#check');
+    await page.waitForSelector('#result');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.opt, .explain')].flatMap(box => {
+      const s = getComputedStyle(box), edge = box.getBoundingClientRect().right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth);
+      return [...box.children].filter(c => c.getBoundingClientRect().right > edge + 1).map(c => c.textContent.slice(0, 40));
+    })), [], 'chapter ' + n);
+  }
+});
