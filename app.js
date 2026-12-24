@@ -726,12 +726,12 @@ async function startRecording(){
   var note = document.getElementById('recnote');
   var btn = document.getElementById('recbtn');
   var ta = document.getElementById('transcript');
-  if(btn._asking) return;
+  if(btn._asking || iv.finishing) return;
   btn._asking = true;
   try{
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-mic-api');
     var stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-    if(!btn.isConnected){ // the question was left while the browser asked for the microphone
+    if(!btn.isConnected || iv.finishing){ // the question was left while the browser asked for the microphone
       stream.getTracks().forEach(function(t){ t.stop(); });
       return;
     }
@@ -757,7 +757,7 @@ async function startRecording(){
         }catch(e){ /* fall through to whisper/manual */ }
       }
     }
-    startWave();
+    if(typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); // don't record the question being read aloud
     mr.start();
     var done = new Promise(function(resolve){
       mr.onstop = function(){
@@ -767,7 +767,7 @@ async function startRecording(){
     });
     iv.pending.push(done);
     done.then(function(){ iv.pending = iv.pending.filter(function(p){ return p !== done; }); });
-    iv.recording = true; iv.t0 = Date.now(); startTimer();
+    iv.recording = true; iv.t0 = Date.now(); startTimer(); startWave();
     btn.textContent = 'Stop'; btn.classList.add('recording');
     if(note) note.textContent = 'Recording… tap Stop when you are done.';
   }catch(e){
@@ -797,14 +797,14 @@ function endRecording(){
 /* Waits for recordings still being transcribed. False if one failed, so it can be typed instead,
    or if the interview was left meanwhile. */
 async function transcriptsReady(btn){
-  var iv = IV, back = document.getElementById('backq');
+  var iv = IV, back = document.getElementById('backq'), rec = document.getElementById('recbtn');
   if(!iv.pending.length) return true;
-  btn.disabled = back.disabled = iv.finishing = true;
+  btn.disabled = back.disabled = rec.disabled = iv.finishing = true;
   document.getElementById('recnote').textContent = 'Transcribing your answer…';
   var results = await Promise.all(iv.pending);
   iv.finishing = false;
   if(!btn.isConnected) return false;
-  btn.disabled = back.disabled = false;
+  btn.disabled = back.disabled = rec.disabled = false;
   return results.every(Boolean);
 }
 
@@ -812,7 +812,10 @@ async function transcriptsReady(btn){
    ta is the box it was recorded from. */
 async function onRecordingDone(iv, i, ta, blob, live){
   var text, failure;
-  try{ text = await transcribe(blob, live); }catch(err){ failure = err; }
+  try{
+    text = (await transcribe(blob, live)).trim();
+    if(!text) throw new Error('No speech heard');
+  }catch(err){ failure = err; }
   if(IV !== iv) return false;
   var where = ta.isConnected ? '' : ' for question ' + (i+1);
   var note = document.getElementById('recnote');
@@ -821,8 +824,7 @@ async function onRecordingDone(iv, i, ta, blob, live){
     toast('Transcription failed' + where);
     return false;
   }
-  // Once the reader is moving on they can't check what replaced their typed text, so keep both.
-  if(!ta.isConnected || iv.finishing) text = [iv.transcripts[i], text].filter(Boolean).join('\n');
+  text = [iv.transcripts[i], text].filter(Boolean).join('\n');
   if(!ta.isConnected) ta = iv.qi === i ? document.getElementById('transcript') : null;
   iv.transcripts[i] = text;
   if(ta){

@@ -259,3 +259,82 @@ pageTest('if the last recording cannot be transcribed, the question stays open o
   await page.click('#nextq');
   await page.waitForSelector('#gstage');
 });
+
+/* The transcription is answered when the test says so, with the text it gives. */
+function heldSpeech(page){
+  let answer;
+  const held = new Promise(resolve => { answer = text => resolve(text); });
+  return { answer, route:page.route('https://api.openai.com/v1/audio/**', async route => route.fulfill({ status:200, contentType:'application/json',
+    headers:{ 'Access-Control-Allow-Origin':'*' }, body:JSON.stringify({ text:await held }) })) };
+}
+
+for(const meter of [true, false]) pageTest('the waveform moves while recording, ' + (meter ? 'from the microphone' : 'also without an audio meter'),
+  { hash:'#/interview/case-1', save:allDone(KEY), before:async page => {
+    await withMic([])(page);
+    if(!meter) await page.addInitScript(() => { window.AudioContext = window.webkitAudioContext = undefined; });
+  } }, async page => {
+    await page.click('#recbtn');
+    await page.waitForSelector('#recbtn.recording');
+    const picture = () => page.evaluate(() => document.getElementById('wave').toDataURL());
+    const first = await picture();
+    await page.waitForFunction(before => document.getElementById('wave').toDataURL() !== before, first);
+    const second = await picture();
+    await page.waitForFunction(before => document.getElementById('wave').toDataURL() !== before, second);
+    await page.click('#recbtn');
+    await transcriptIs(page, 'what I said');
+  });
+
+pageTest('nothing can be recorded while finishing waits, and Record comes back if it fails', { hash:'#/interview/case-1', save:allDone(KEY), before:withMic([]) }, async page => {
+  const later = heldSpeech(page);
+  await later.route;
+  await toLastQuestion(page);
+  await recordAnd(page, '#nextq');
+  for(const id of ['#recbtn', '#backq', '#nextq']) assert.equal(await page.isDisabled(id), true, id);
+  later.answer(' ');
+  await page.waitForSelector('#recnote:has-text("No speech heard")');
+  for(const id of ['#recbtn', '#backq', '#nextq']) assert.equal(await page.isDisabled(id), false, id);
+  assert.equal(await page.inputValue('#transcript'), 'answer 5');
+});
+
+pageTest('a microphone allowed while finishing waits is turned off', { hash:'#/interview/case-1', save:allDone(KEY), before:withMic([], { hold:true }) }, async page => {
+  const later = heldSpeech(page);
+  await later.route;
+  await toLastQuestion(page);
+  const allow = async () => { await page.waitForFunction(() => window.allowMic); await page.evaluate(() => { window.allowMic(); window.allowMic = null; }); };
+  await page.click('#recbtn');
+  await allow();
+  await page.waitForSelector('#recbtn.recording');
+  await page.click('#recbtn');
+  await page.click('#recbtn');
+  await page.waitForFunction(() => window.allowMic);
+  await page.click('#nextq');
+  await allow();
+  await page.waitForFunction(() => window.mics.length === 2);
+  assert.equal(await listening(page), false);
+  assert.equal(await page.locator('#recbtn.recording').count(), 0);
+  later.answer('');
+  await page.waitForSelector('#recnote:has-text("No speech heard")');
+});
+
+pageTest('text typed while a recording is transcribed is kept', { hash:'#/interview/case-1', save:allDone(KEY), before:withMic([]) }, async page => {
+  const later = heldSpeech(page);
+  await later.route;
+  await recordAnd(page, '#recbtn');
+  await page.fill('#transcript', 'typed meanwhile');
+  later.answer('what I said');
+  await transcriptIs(page, 'typed meanwhile\nwhat I said');
+});
+
+pageTest('recording stops the question being read aloud', { hash:'#/interview/case-1', save:allDone(KEY), before:async page => {
+  await withMic([])(page);
+  await page.addInitScript(() => {
+    window.said = [];
+    speechSynthesis.speak = () => window.said.push('speak');
+    speechSynthesis.cancel = () => window.said.push('cancel');
+  });
+} }, async page => {
+  assert.equal(await page.evaluate(() => window.said.at(-1)), 'speak');
+  await page.click('#recbtn');
+  await page.waitForSelector('#recbtn.recording');
+  assert.equal(await page.evaluate(() => window.said.at(-1)), 'cancel');
+});
