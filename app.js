@@ -491,15 +491,16 @@ function afterPerfect(n){
   return next ? { href:'#/chapter/' + next, text:'Go to chapter ' + next } : { href:'#/capstone', text:'Go to the capstone' };
 }
 function resultPanel(n, g){
-  var perfect = g.pct === 100, next = afterPerfect(n);
+  var perfect = g.pct === 100, finished = chapterDone(state, n), next = afterPerfect(n);
   return '<div class="panel result' + (perfect ? ' warm' : '') + '" id="result"><div>' +
     '<p class="score"><span class="big">' + g.pct + '%</span> ' + g.correct + ' of ' + g.total + ' right</p>' +
-    '<p>' + (perfect ? 'Every window is lit.' : 'It takes 100% in one attempt to finish the chapter.') + '</p>' +
+    '<p>' + (perfect ? 'Every window is lit.' : finished ? 'You already finished this chapter, and it stays finished.' : 'It takes 100% in one attempt to finish the chapter.') + '</p>' +
     '<p class="hint">' + windowRow(windowsLit(state, n)) + 'Best score ' + bestScore(state, n) + '%. Attempts: ' + attemptCount(state, n) + '.</p></div>' +
     '<div class="row"><button class="btn ghost" type="button" data-throw>Throw a snowball</button>' +
     (perfect
       ? '<button class="btn ghost" id="retake">Retake quiz</button><a class="btn" href="' + next.href + '">' + next.text + '</a>'
-      : '<button class="btn" id="retake">Try again</button>') + '</div></div>';
+      : (finished ? '<a class="btn ghost" href="' + next.href + '">' + next.text + '</a>' : '') +
+        '<button class="btn" id="retake">Try again</button>') + '</div></div>';
 }
 
 function renderChapter(app, n){

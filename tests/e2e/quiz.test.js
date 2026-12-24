@@ -46,7 +46,7 @@ pageTest('a perfect attempt lights the house, opens the next chapter and survive
 pageTest('91.7% keeps the next chapter closed, with "Try again" as the main button', { hash:'#/chapter/1' }, async page => {
   await answer(page, 1, { [singles[0].id]:[wrongOption(singles[0])] });
   await page.click('#check');
-  assert.match(await page.innerText('#result'), /91\.7%\s+11 of 12 right/);
+  assert.match(await page.innerText('#result'), /91\.7%\s+11 of 12 right[^]*It takes 100% in one attempt/);
   assert.equal(await page.locator('#result .btn:not(.ghost)').innerText(), 'Try again');
   assert.equal(await page.getByText('Next chapter').count(), 0);
   assert.equal(await page.locator('main a[href="#/chapter/2"]').count(), 0);
@@ -118,7 +118,11 @@ pageTest('a worse retake after 100% changes nothing that was earned, and hides a
     assert.equal(await page.locator('.q input:checked').count(), 0);
     await answer(page, 1, { [multis[0].id]:[wrongOption(multis[0])] });
     await page.click('#check');
-    assert.match(await page.innerText('#result'), /91\.7%[^]*Best score 100%\. Attempts: 2/);
+    assert.match(await page.innerText('#result'), /91\.7%[^]*already finished this chapter[^]*Best score 100%\. Attempts: 2/);
+    assert.doesNotMatch(await page.innerText('#result'), /It takes 100%/);
+    assert.equal(await page.locator('#result .btn:not(.ghost)').innerText(), 'Try again');
+    assert.equal(await page.locator('#result a.btn.ghost').innerText(), 'Next chapter');
+    assert.equal(await page.locator('#result a.btn.ghost').getAttribute('href'), '#/chapter/2');
     await assertNoLeaks(page, [multis[0]]);
     await assertHouse(page, 1, 4);
     const saved = (await readSave(page)).chapters[1];
