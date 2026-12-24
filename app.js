@@ -459,7 +459,7 @@ function questionPanel(q, qi, total, sel, marked){
     var picked = sel.indexOf(oi) >= 0;
     var mark = marked ? optionMark(picked, q.answer.indexOf(oi) >= 0) : null;
     return '<label class="opt' + (marked ? ' fixed' : '') + (mark ? mark.cls : '') + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q_' + esc(q.id) + '" value="' + oi + '"' +
-      (picked ? ' checked' : '') + (marked ? ' disabled' : '') + '><span class="opt-text">' + esc(opt) + '</span>' +
+      (picked ? ' checked' : '') + (marked ? ' disabled' : '') + '><span class="opt-num">' + (oi+1) + '.</span> <span class="opt-text">' + esc(opt) + '</span>' +
       (mark ? '<span class="mark">' + mark.icon + mark.text + '</span>' : '') + '</label>';
   }).join('');
   var explain = '';

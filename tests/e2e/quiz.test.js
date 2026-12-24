@@ -119,6 +119,19 @@ pageTest('a worse retake after 100% changes nothing that was earned',
     assert.equal(await row(page, 2).getAttribute('href'), '#/chapter/2');
   });
 
+pageTest('every question numbers its options 1 to 4, before and after checking', { hash:'#/chapter/1' }, async page => {
+  for(const checked of [false, true]){
+    if(checked){ await page.click('#check'); await page.waitForSelector('#result'); }
+    for(const q of chapter1.questions) assert.deepEqual(
+      await panel(page, q).locator('.opt').evaluateAll(l => l.map(o => o.querySelector('.opt-num').textContent + ' ' + o.querySelector('.opt-text').textContent)),
+      q.options.map((o, i) => (i + 1) + '. ' + o), q.id);
+  }
+  const first = singles[0];
+  await page.click('#retake');
+  await page.getByRole('radio', { name:'2. ' + first.options[1], exact:true }).check();
+  assert.deepEqual((await readSave(page)).chapters[1].answers[first.id], [1], 'number 2 is still saved as index 1');
+});
+
 pageTest('answers given so far are still there after a reload', { hash:'#/chapter/1' }, async page => {
   await page.check('input[name="q_' + singles[0].id + '"][value="2"]');
   await page.check('input[name="q_' + multis[0].id + '"][value="0"]');
