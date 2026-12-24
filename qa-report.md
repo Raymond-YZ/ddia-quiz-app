@@ -1,5 +1,35 @@
 # QA Report — DDIA Study web app
 
+## 24 December 2026: the snowy village and the 100% rule
+
+**Result:** 114 tests, 109 pass and 5 fail. All 57 unit tests pass. Of the 57 browser tests, 52 pass. The 5 failures are real bugs in the capstone interview. The same faulty code is in the version on main, so the restyle did not cause them. The tests are in `tests/`, and the README says how to run them.
+
+**What works**
+
+- A chapter is done only when one attempt scores 100%. That lights its fourth window and opens the next chapter, also after a reload. A worse retake takes nothing away.
+- At 91.7% the next chapter stays closed, also when its address is typed in. Chapters already begun in an older save stay open.
+- After a failed attempt, the page does not contain the right answers or explanations for missed questions, neither on screen nor in its source. This holds for select-one and select-all questions.
+- The chapel lights and the capstone opens when all 12 chapters are done, and not at 11.
+- Snowballs never change saved progress, and windows always return to their true state.
+- Night falls on the home page only. With reduced motion, nothing flies and it stays day.
+- Every screen fits at 1280, 390 and 360 pixels wide, its text has a contrast of at least 4.5 to 1, and it logs no errors.
+
+**Bugs found**
+
+1. **High: AI grading always gives 1/5.** With an API key saved, every graded interview shows "1/5 fail, No feedback returned", whatever the grader said, and saves that in the history. The app reads the rating from the outer envelope of OpenAI's reply instead of the message inside it.
+2. **Medium: "Retry this case" does nothing.** After an interview is graded, the button links to the address the page is already on.
+3. **Medium: going to the next question while recording keeps the microphone on.** The next question's button says "Record", and pressing it stops the old recording and puts its text under the wrong question.
+4. **Medium: the microphone can stay on after leaving.** Press Record, leave the interview while the browser is still asking for permission, then allow it. The microphone stays on until the page is closed or reloaded.
+5. **Low: leaving an interview after making a recording logs an error.** The app closes its audio meter twice. Nothing visible breaks.
+
+**How the tests were checked:** the key rules were broken one at a time in a copy of the app, and the tests noticed each time. One change that made no difference to the app was, correctly, not noticed. In another copy the 5 bugs were fixed, and all 114 tests passed.
+
+**Not tested:** the real OpenAI service, a real microphone, speech, and browsers other than Chromium.
+
+The report below is from 9 October 2026 and describes an older version of the app.
+
+---
+
 **Date:** 2026-10-09 · **Method:** static serving via `python3 run.py` on :8124 (curl header/body checks); node harness driving the app's exported `DDIA` test API (`app.js` exposes pure functions on `globalThis`); code review of render paths. Live-browser DOM assertions are out of scope here — covered by the separate smoke test.
 
 **Harness:** 49/49 assertions pass (`/tmp/ddia-qa/harness.js`).

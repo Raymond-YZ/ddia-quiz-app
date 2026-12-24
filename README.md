@@ -23,6 +23,16 @@ Speaking the questions needs nothing. Transcribing your answers and grading them
 - The key is stored **only** in your browser's local storage and is sent **only** to `api.openai.com` (Whisper for transcription, a chat model for grading). Nothing else ever sees it. The Settings screen never redisplays the saved key.
 - No key? You can type answers instead of recording, and grade yourself against the rubric checklist.
 
+## Tests
+
+```sh
+npm test              # everything
+npm run test:unit     # the rules and the content files, about a second
+npm run test:e2e      # the app in a real browser, about half a minute
+```
+
+The tests use Node 22's built-in runner. The unit tests need nothing else. The browser tests also need [Playwright](https://playwright.dev) and its Chromium, where `require('playwright')` can find them. The app itself needs none of this. No test reaches the internet: calls to `api.openai.com` are answered by the test. Set `DDIA_APP_DIR` to test another copy of the app.
+
 ## Layout
 
 - `index.html`, `styles.css`, `app.js` — the app shell
@@ -31,6 +41,7 @@ Speaking the questions needs nothing. Transcribing your answers and grading them
 - `content/ch01.json` … `content/ch12.json` — chapter summaries + quizzes
 - `content/capstone.json` — interview cases + grading rubrics
 - `run.py` — tiny static file server
+- `tests/` — unit tests, browser tests and their helpers
 - `design/` — UI mockups (local only)
 
 The look is a snowy village: a pale winter map, white panels and one deep blue accent (`#1f5673`). The home page goes from day through a rose dusk to a dark green night as you scroll. The other pages stay in daylight.
