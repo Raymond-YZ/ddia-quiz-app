@@ -10,7 +10,7 @@
 
 - A chapter is done only when one attempt scores 100%. That lights its fourth window and opens the next chapter, also after a reload. A worse retake takes nothing away.
 - At 91.7% the next chapter stays closed, also when its address is typed in. Chapters already begun in an older save stay open.
-- After a failed attempt, the page does not contain the right answers or explanations for missed questions, neither on screen nor in its source. This holds for select-one and select-all questions.
+- After a failed attempt, missed questions show the right answers, the explanation and the book section to reread. (Changed after this run: they were hidden at first.)
 - The chapel lights and the capstone opens when all 12 chapters are done, and not at 11.
 - Snowballs never change saved progress, and windows always return to their true state.
 - Night falls on the home page only. With reduced motion, nothing flies and it stays day.
